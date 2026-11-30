@@ -17,6 +17,8 @@ Ruleset `protection-main`, statut Active, appliqué à la branche par défaut (`
 | Dismiss stale pull request approvals | La fusion de commits ajoutés après une approbation, donc non relus. |
 | Require conversation resolution | La fusion alors qu'une remarque de relecture n'est pas traitée. |
 | Bypass list vide | Le contournement des règles, y compris par l'administrateur du dépôt. |
+| Require status checks to pass (`Lint (ruff)`, `Tests (Python 3.11)`, `Tests (Python 3.12)`) | La fusion d'un code dont le style ou les tests sont en échec. |
+| Require branches to be up to date | La fusion d'une branche testée sans les derniers changements de `main`. |
 
 La revue des Code Owners n'est pas activée : au moment de la configuration, je travaillais seul sur le dépôt. Les collaborateurs `Tarmi95` et `sulispurz` ont ensuite été ajoutés (accès en écriture) et leur revue a été demandée sur la PR #2. `Tarmi95` l'a approuvée avec le commentaire « nice », puis elle a été fusionnée.
 
@@ -39,11 +41,42 @@ error: failed to push some refs to 'https://github.com/ufranchinard-devops/vinci
 ```
 
 - Durée du pipeline avant / après cache :
+
+Premier pipeline (un seul job, étape 8) : 13 s pour le job, dont 8 s pour `pip install`.
+
+Durée de `pip install` avec les deux jobs et la matrice (étapes 10 et 11) :
+
+| Job | Sans cache | Cache, premier passage | Cache, second passage |
+|---|---|---|---|
+| Lint (ruff) | 3 s | 3 s (cache absent) | 3 s (cache trouvé) |
+| Tests (Python 3.11) | 4 s | 4 s (cache absent) | 3 s (cache trouvé) |
+| Tests (Python 3.12) | 13 s | 4 s (cache trouvé) | 2 s (cache trouvé) |
+
+Analyse : le gain se voit surtout sur le job Python 3.12. La version de Python n'explique probablement pas tout : `lint` utilise aussi Python 3.12 et reste à 3 s, donc les 13 s relèvent sans doute en partie d'une variation entre machines. Au premier passage, le test 3.12 a réutilisé le cache créé juste avant par `lint`. Avec si peu de dépendances et une seule mesure par cas, le gain reste difficile à quantifier. Le temps de restauration du cache, compté dans l'étape `setup-python`, n'est pas inclus.
+
+- Analyse de l'échec volontaire (étape 9) :
+
+Le test `test_health` attendait `"ko"` au lieu de `"ok"` (`tests/test_tasks.py:4`) : `AssertionError: assert 'ok' == 'ko'`, 1 test en échec et 7 réussis. Après `git revert`, le pipeline est repassé au vert.
+
+![Échec du test dans les logs](captures/etape9-echec.png)
+
+Délai : l'exécution a démarré à 14:06:25 UTC et s'est terminée à 14:06:42 UTC, le résultat était donc disponible environ 17 secondes après son lancement.
+
+Savoir vite qu'un test échoue permet de prendre rapidement les actions correctives, par exemple un retour en arrière. La cause est plus facile à trouver, car le changement est récent, et on évite de fusionner du code cassé sur lequel d'autres pourraient s'appuyer.
+
+- Blocage d'une Pull Request en échec (étape 12) :
+
+Avec les checks obligatoires, le bouton Merge est grisé lorsqu'un test échoue. Le job Python 3.12 apparaît annulé, car la matrice arrête par défaut les autres jobs au premier échec (`fail-fast`).
+
+![Fusion bloquée](captures/etape12-blocage.png)
+
 - Difficultés rencontrées :
   - Python n'était pas installé au départ.
   - La commande `source .venv/bin/activate` de l'énoncé ne fonctionne pas sous Windows.
   - Aucune clé SSH n'était configurée : le dépôt distant utilise HTTPS.
   - Le premier push a échoué (`Repository not found`) car le dépôt n'était pas encore créé sur GitHub.
+  - Le commit du premier pipeline a d'abord été fait sur `main` au lieu de la branche : il a été déplacé sur `ci/premier-pipeline`.
+  - Un check obligatoire mal saisi (`link` au lieu de `Lint (ruff)`) bloquait la Pull Request.
 
 ## Jour 2 – Build, versionnement et déploiement continu
 
