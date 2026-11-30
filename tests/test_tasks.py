@@ -33,3 +33,14 @@ def test_search(client):
     client.post("/tasks", json={"title": "Déployer en recette"})
     titles = [t["title"] for t in client.get("/tasks/search?q=CI").get_json()]
     assert titles == ["Configurer la CI"]
+
+
+def test_default_priority(client):
+    resp = client.post("/tasks", json={"title": "Priorité par défaut"})
+    assert resp.status_code == 201
+    assert resp.get_json()["priorite"] == "normale"
+
+
+def test_invalid_priority(client):
+    resp = client.post("/tasks", json={"title": "Test", "priorite": "urgente"})
+    assert resp.status_code == 400
