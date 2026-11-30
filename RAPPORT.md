@@ -1,13 +1,43 @@
 # Rapport de TP – CI/CD M1
 
-Nom(s) :
-Dépôt :
+Nom(s) : Ulrich
+Dépôt : https://github.com/ufranchinard-devops/vincitasks
 
 ## Jour 1 – Contrôle des changements et premier pipeline
 - Règles de protection choisies et justification :
+
+Ruleset `protection-main`, statut Active, appliqué à la branche par défaut (`main`).
+
+| Règle | Risque couvert |
+|---|---|
+| Restrict deletions | La suppression accidentelle ou malveillante de `main`. |
+| Block force pushes | La réécriture de l'historique et la perte de commits. |
+| Require a pull request before merging | Un changement poussé directement, sans trace ni possibilité de relecture. |
+| 0 approbation obligatoire | Choix lié au travail en solo : l'auteur ne peut pas approuver sa propre PR, qui resterait bloquée. |
+| Dismiss stale pull request approvals | La fusion de commits ajoutés après une approbation, donc non relus. |
+| Require conversation resolution | La fusion alors qu'une remarque de relecture n'est pas traitée. |
+| Bypass list vide | Le contournement des règles, y compris par l'administrateur du dépôt. |
+
+La revue des Code Owners n'est pas activée, car je travaille seul sur le dépôt.
+
 - Preuve du refus de push direct (capture) :
+
+![Refus du push direct](captures/etape4-refus.png)
+
+Extrait du terminal :
+
+```text
+remote: error: GH013: Repository rule violations found for refs/heads/main.
+remote: - Changes must be made through a pull request.
+ ! [remote rejected] main -> main (push declined due to repository rule violations)
+```
+
 - Durée du pipeline avant / après cache :
 - Difficultés rencontrées :
+  - Python n'était pas installé au départ.
+  - La commande `source .venv/bin/activate` de l'énoncé ne fonctionne pas sous Windows.
+  - Aucune clé SSH n'était configurée : le dépôt distant utilise HTTPS.
+  - Le premier push a échoué (`Repository not found`) car le dépôt n'était pas encore créé sur GitHub.
 
 ## Jour 2 – Build, versionnement et déploiement continu
 
