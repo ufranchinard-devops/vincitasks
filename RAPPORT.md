@@ -13,12 +13,12 @@ Ruleset `protection-main`, statut Active, appliqué à la branche par défaut (`
 | Restrict deletions | La suppression accidentelle ou malveillante de `main`. |
 | Block force pushes | La réécriture de l'historique et la perte de commits. |
 | Require a pull request before merging | Un changement poussé directement, sans trace ni possibilité de relecture. |
-| 0 approbation obligatoire | Choix lié au travail en solo : l'auteur ne peut pas approuver sa propre PR, qui resterait bloquée. |
+| 0 approbation obligatoire | Réglage choisi au départ, en solo : l'auteur ne peut pas approuver sa propre PR, qui resterait bloquée. Il ne couvre pas le risque d'une fusion sans relecture. |
 | Dismiss stale pull request approvals | La fusion de commits ajoutés après une approbation, donc non relus. |
 | Require conversation resolution | La fusion alors qu'une remarque de relecture n'est pas traitée. |
 | Bypass list vide | Le contournement des règles, y compris par l'administrateur du dépôt. |
 
-La revue des Code Owners n'est pas activée, car je travaille seul sur le dépôt.
+La revue des Code Owners n'est pas activée : au moment de la configuration, je travaillais seul sur le dépôt. Les collaborateurs `Tarmi95` et `sulispurz` ont ensuite été ajoutés (accès en écriture) et leur revue a été demandée sur la PR #2.
 
 - Preuve du refus de push direct (capture) :
 
