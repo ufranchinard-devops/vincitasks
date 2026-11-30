@@ -18,7 +18,7 @@ Ruleset `protection-main`, statut Active, appliqué à la branche par défaut (`
 | Require conversation resolution | La fusion alors qu'une remarque de relecture n'est pas traitée. |
 | Bypass list vide | Le contournement des règles, y compris par l'administrateur du dépôt. |
 
-La revue des Code Owners n'est pas activée : au moment de la configuration, je travaillais seul sur le dépôt. Les collaborateurs `Tarmi95` et `sulispurz` ont ensuite été ajoutés (accès en écriture) et leur revue a été demandée sur la PR #2.
+La revue des Code Owners n'est pas activée : au moment de la configuration, je travaillais seul sur le dépôt. Les collaborateurs `Tarmi95` et `sulispurz` ont ensuite été ajoutés (accès en écriture) et leur revue a été demandée sur la PR #2. `Tarmi95` l'a approuvée avec le commentaire « nice », puis elle a été fusionnée.
 
 - Preuve du refus de push direct (capture) :
 
@@ -27,9 +27,15 @@ La revue des Code Owners n'est pas activée : au moment de la configuration, je 
 Extrait du terminal :
 
 ```text
+> git push
 remote: error: GH013: Repository rule violations found for refs/heads/main.
+remote: Review all repository rules at https://github.com/ufranchinard-devops/vincitasks/rules?ref=refs%2Fheads%2Fmain
+remote:
 remote: - Changes must be made through a pull request.
+remote:
+To https://github.com/ufranchinard-devops/vincitasks.git
  ! [remote rejected] main -> main (push declined due to repository rule violations)
+error: failed to push some refs to 'https://github.com/ufranchinard-devops/vincitasks.git'
 ```
 
 - Durée du pipeline avant / après cache :
