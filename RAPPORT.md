@@ -102,6 +102,12 @@ vincitasks:local   c32a33417641        196MB         47.3MB
 
 L'image slim est environ 8 fois plus petite : elle se télécharge et se déploie plus vite, et contient moins de composants susceptibles de présenter des failles.
 
+### Image 1.0.0
+
+Digest : `sha256:1404758fd32622e5e730e09f2fed29e964c60aa8f03750b6a75e5d540d66e58b`
+
+Un tag est une étiquette lisible (`1.0.0`, `latest`) qui peut être déplacée vers une autre image. Un digest est l'empreinte calculée à partir du contenu de l'image : il désigne toujours exactement la même.
+
 ## Jour 3 – Sécurité dans le pipeline (secrets, SAST, SCA)
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
