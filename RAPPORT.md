@@ -81,6 +81,27 @@ Avec les checks obligatoires, le bouton Merge est grisé lorsqu'un test échoue.
 
 ## Jour 2 – Build, versionnement et déploiement continu
 
+### Test local et taille des images
+
+L'image répond sur `/health` avec la version `0.0.1-local` et s'exécute avec l'UID 10001 (non root).
+
+![Test local](captures/jour2-test-local.png)
+
+| Image de base | Taille sur disque | Taille compressée |
+|---|---|---|
+| `python:3.12-slim` | 196 MB | 47,3 MB |
+| `python:3.12` (complète) | 1,62 GB | 416 MB |
+
+Sortie de `docker images vincitasks` :
+
+```text
+IMAGE              ID             DISK USAGE   CONTENT SIZE
+vincitasks:full    b240bf478902       1.62GB          416MB
+vincitasks:local   c32a33417641        196MB         47.3MB
+```
+
+L'image slim est environ 8 fois plus petite : elle se télécharge et se déploie plus vite, et contient moins de composants susceptibles de présenter des failles.
+
 ## Jour 3 – Sécurité dans le pipeline (secrets, SAST, SCA)
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
