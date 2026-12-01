@@ -3,7 +3,8 @@ set -euo pipefail
 EXPECTED="$1"
 for i in $(seq 1 20); do
   if BODY=$(curl -fsS http://localhost:8000/health); then
-    echo "$BODY" | grep -q "\"version\":\"${EXPECTED}\"" && exit 0
+    echo "$BODY" | grep -q "\"version\":\"${EXPECTED}\"" && 
+    { echo "Test de fumée OK : ${BODY} - commit ${GITHUB_SHA:-local}"; exit 0; }
     echo "Version inattendue : $BODY"; exit 1
   fi
   sleep 2
