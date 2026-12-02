@@ -1,0 +1,4 @@
+# Secrets de l'exercice (valeurs fictives) traités comme révoqués le 2026-12-02.
+# Présents uniquement dans l'historique (commit 0e316b5), retirés du code actuel.
+0e316b55b914022183b8045e3ce41b9185693b87:app/config.py:generic-api-key:10
+0e316b55b914022183b8045e3ce41b9185693b87:app/config.py:aws-access-token:9
