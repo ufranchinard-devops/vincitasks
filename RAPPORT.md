@@ -163,7 +163,7 @@ Commandes lancées à la racine du dépôt : `gitleaks git -v` (gitleaks 8.30.1,
 |---|---|---|---|
 | `app/config.py:10` (`STORAGE_SECRET_ACCESS_KEY`) | gitleaks `generic-api-key` ; bandit `B105` | Vrai secret | Chaîne aléatoire à forte entropie affectée à une clé d'accès au stockage. La valeur est fictive dans l'exercice, mais elle est traitée comme réelle. Présente dans l'historique depuis le commit `0e316b5` (import du code de départ). |
 | `app/config.py:8` (`SECRET_KEY`) | bandit `B105` (non vu par gitleaks) | Vrai secret | Clé de signature de l'application écrite en dur. Gitleaks l'ignore, car la valeur est du texte lisible, donc à faible entropie. |
-| `app/config.py:9` (`STORAGE_ACCESS_KEY_ID`) | aucun outil | Identifiant de clé, secret à traiter | Cet identifiant a le format d'une clé d'accès (préfixe `AKIA`), mais il contient des mots lisibles : ni gitleaks ni bandit ne le signalent. C'est un faux négatif des deux outils. À externaliser avec les autres valeurs. |
+| `app/config.py:9` (`STORAGE_ACCESS_KEY_ID`) | gitleaks `aws-access-token` (version 8.24.3 de l'action CI uniquement) | Identifiant de clé, secret à traiter | Cet identifiant a le format d'une clé d'accès (préfixe `AKIA`). Mon gitleaks local (8.30.1) et bandit ne le signalent pas, mais l'action GitHub (8.24.3) le détecte lors d'un scan complet : le résultat dépend de la version de l'outil. À externaliser avec les autres valeurs. |
 
 Autres alertes bandit, qui ne sont pas des secrets :
 
@@ -174,10 +174,10 @@ Autres alertes bandit, qui ne sont pas des secrets :
 | `app/routes.py:79` | `B506` | moyenne | `yaml.load` non sûr, exécution possible d'objets arbitraires. |
 
 **Les deux outils trouvent-ils les mêmes choses ?** Non.
-- **gitleaks** cherche des secrets avec des règles (formats connus et entropie) et parcourt **tout l'historique Git** : il verrait aussi un secret supprimé depuis. Il ne signale ici qu'une seule valeur, car les deux autres sont lisibles ou ressemblent peu à une clé aléatoire.
+- **gitleaks** cherche des secrets avec des règles (formats connus et entropie) et parcourt **tout l'historique Git** : il verrait aussi un secret supprimé depuis. Avec ma version locale (8.30.1), il ne signale ici qu'une seule valeur, car les deux autres sont lisibles ou ressemblent peu à une clé aléatoire ; la version 8.24.3 utilisée par l'action CI en signale deux (lignes 9 et 10).
 - **bandit** est un outil d'analyse statique du code Python **actuel** : il repère les affectations de chaînes à des variables dont le nom évoque un mot de passe (`B105`), ce qui lui fait voir `SECRET_KEY`. Il détecte aussi des défauts de code qui ne sont pas des secrets (injection SQL, `yaml.load`), mais il ne lit pas l'historique.
 
-Les deux outils sont donc complémentaires, et aucun ne suffit seul : la ligne 9 n'est vue ni par l'un ni par l'autre.
+Les deux outils sont donc complémentaires, et aucun ne suffit seul : bandit ne lit pas l'historique, et gitleaks, selon sa version, peut manquer des valeurs lisibles comme `SECRET_KEY`.
 
 ### Partie A, étape 2 : procédure de remédiation
 
@@ -222,5 +222,25 @@ Point propre à ce projet : le `Dockerfile` copie le dossier `app`, donc les ima
 - **Transmission au conteneur :** `scripts/deploy.sh` lance le conteneur avec `-e SECRET_KEY` (sans valeur : Docker recopie la variable de l'environnement du job). Les jobs `deploy-recette`, `deploy-production` et le workflow `rollback.yml` fournissent la variable avec `env: SECRET_KEY: ${{ secrets.SECRET_KEY }}` sur l'étape de déploiement uniquement, pour limiter son exposition. En recette, aucun secret n'existe : la variable est vide.
 - **Preuve :** après la fusion de la PR #14, la recette puis la production se sont déployées avec succès, la production après approbation de `sulispurz`. GitHub masque la valeur dans les journaux, donc on constate que le déploiement réussit mais pas la valeur reçue par le conteneur.
 - **Limites :** la clé de l'ancien code reste dans l'historique Git et dans les images `1.0.0` et `1.1.0` : elle doit être considérée comme compromise et ne plus être utilisée. Les clés de stockage (`STORAGE_*`) ne sont pas encore fournies au conteneur, car l'application ne les utilise pas.
+
+### Partie A, étape 4 : gitleaks en CI et en pre-commit
+
+**Workflow `security.yml`.** Il contient le job `secrets` (gitleaks avec `fetch-depth: 0`), déclenché sur `push` et `pull_request` vers `main`, ainsi qu'à la demande (`workflow_dispatch`). Il applique `permissions: {}` au niveau du workflow, puis `contents: read` et `pull-requests: read` au seul job.
+
+**Le job échoue-t-il alors que les secrets ont été retirés ?** Cela dépend de ce qui est analysé :
+- Sur une **Pull Request** et sur un **push** vers `main`, le job a **réussi**. Le journal montre que l'action ne scanne que les commits de l'événement (`1 commits scanned`, `no leaks found`) : l'ancien commit `0e316b5` n'est pas examiné.
+- Sur un **lancement manuel** (scan de tout l'historique), le job a **échoué** : `31 commits scanned`, `leaks found: 2`, dans `app/config.py` aux lignes 10 (`generic-api-key`) et 9 (`aws-access-token`), commit `0e316b5`.
+
+Les secrets ont été retirés du code actuel, mais ils restent dans l'historique Git, que le scan complet lit. Supprimer une valeur d'un fichier ne l'enlève donc pas du dépôt : seule la révocation supprime le risque.
+
+**Fichier `.gitleaksignore`.** Il liste les deux empreintes (champ `Fingerprint`) des valeurs fictives de l'exercice, traitées comme révoquées le 2026-12-02, avec un commentaire daté. Après son ajout, un scan complet local (`gitleaks git`, 31 commits) donne `no leaks found`. Ce fichier ne doit contenir que des secrets réellement révoqués, jamais un secret encore valide.
+
+**Hook pre-commit.** `.pre-commit-config.yaml` exécute gitleaks sur les fichiers indexés avant chaque commit, après `pre-commit install`. Avec le dépôt officiel `gitleaks/gitleaks`, le hook échouait sous Windows : pre-commit compile l'outil lui-même et Windows bloque l'exécutable (`WinError 4551`, stratégie de contrôle d'application). Le commit était refusé pour une raison technique, pas à cause du secret. J'ai donc utilisé un hook local qui appelle le gitleaks installé sur la machine (`entry: gitleaks git --pre-commit --staged --redact -v`, `language: system`). Limite : chaque développeur doit avoir gitleaks installé.
+
+**Preuve du refus.** Un fichier contenant un faux jeton `ghp_` suivi de 36 caractères aléatoires est refusé au commit : règle `github-pat`, fichier `faux-jeton.txt`, `leaks found: 1`. Le fichier n'a jamais été commité ni poussé.
+
+![Commit refusé par le hook pre-commit](captures/jour3-precommit-refus.png)
+
+**Protection côté GitHub.** Secret scanning et Push protection sont activés sur le dépôt (Settings › Code security) : GitHub bloque aussi un push contenant un secret reconnu.
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
