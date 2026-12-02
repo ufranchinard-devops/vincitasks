@@ -285,4 +285,49 @@ Les secrets ont été retirés du code actuel, mais ils restent dans l'historiqu
 - La PR #24 met à jour une action épinglée par SHA : Dependabot lit le commentaire de version, ce qui rend l'épinglage maintenable.
 - Plusieurs PR sont des changements de version majeure (Python 3.12 vers 3.15, actions 4 vers 7) : on les teste avant de fusionner, sans les accepter à l'aveugle.
 
+### Partie B, étape 7 : pipeline de sécurité
+
+`security.yml` contient cinq jobs en parallèle, déclenchés sur `push` et `pull_request` vers `main`, chaque lundi à 6 h (`cron: "0 6 * * 1"`) et à la demande :
+
+| Job | Outil | Bloquant | Règle PSSI |
+|---|---|---|---|
+| `secrets` | gitleaks | oui | R1 |
+| `sast` | Semgrep (`p/python`, `p/owasp-top-ten`), rapport SARIF envoyé à Code scanning | non | R4 |
+| `bandit` | Bandit, sévérité moyenne et plus | oui | R4 |
+| `sca` | pip-audit puis Trivy `fs` (HIGH, CRITICAL, correctif disponible) | oui | R3 |
+| `image` | build, SBOM CycloneDX (conservé 90 jours), scan Trivy de l'image | oui | R3, R5, R6, R10 |
+
+Les droits suivent le moindre privilège (R7) : `permissions: {}` puis `contents: read` par job, plus `security-events: write` pour `sast` seul.
+
+### Partie B, étape 8 : résultats sur le code actuel
+
+Premier lancement (PR #34, exécution 46903920697) : `secrets` et `sast` réussissent, **`bandit`, `sca` et `image` échouent**, comme attendu.
+
+**Bandit (3 alertes de sévérité moyenne, bloquantes)**
+
+| Règle | Fichier | Sévérité | Problème |
+|---|---|---|---|
+| B104 | `wsgi.py:6` | moyenne | écoute sur `0.0.0.0` avec `debug=True` |
+| B608 | `app/routes.py:71` | moyenne (confiance faible) | requête SQL construite par concaténation : injection SQL possible |
+| B506 | `app/routes.py:79` | moyenne (confiance haute) | `yaml.load` avec `yaml.Loader` : exécution d'objets arbitraires |
+
+**pip-audit (25 lignes, 14 identifiants distincts, 4 paquets, correctif disponible partout)**
+
+| Paquet | Version | Identifiants | Correctif |
+|---|---|---|---|
+| flask | 3.0.3 | PYSEC-2026-2151 | 3.1.3 |
+| werkzeug | 3.0.3 | PYSEC-2026-1860, 2045, 3417 / 2046 / 2044 / 2320 / 4312 | de 3.0.6 à 3.1.9 |
+| jinja2 | 3.1.4 | PYSEC-2026-1471, 1472, 1475 | 3.1.5 et 3.1.6 |
+| requests | 2.31.0 | PYSEC-2026-1872, 1873, 2275 | de 2.32.0 à 2.33.0 |
+
+pip-audit ne donne pas de sévérité. Il échoue avant l'étape Trivy `fs` du même job : celle-ci n'a donc pas été exécutée, ce qui est une limite de ce découpage.
+
+**Trivy sur l'image (bloquant)** : 1 vulnérabilité de sévérité HIGH, `CVE-2026-124851` dans `libzstd1` (image de base Debian), version installée 1.5.7+dfsg-1, corrigée en 1.5.7+dfsg-1+deb13u1. Les paquets Python de l'image ne sont pas signalés.
+
+**Semgrep** (non bloquant) : rapport envoyé à l'onglet Security › Code scanning.
+
+**Lien avec Dependabot (étape 6)** : ses PR proposent justement les corrections des paquets signalés (Flask 3.1.3, Werkzeug 3.1.9, Jinja2 3.1.6, requests 2.34.2).
+
+**Contrôles obligatoires.** Les checks `secrets`, `bandit`, `sca` et `image` sont ajoutés aux status checks requis de `main` après la fusion de cette PR (sinon elle se bloquerait elle-même). Dès lors, toute PR qui laisse ces problèmes présents est refusée : la correction fait l'objet de la suite du TP.
+
 ## Jour 4 – DAST, non-régression, performance du pipeline
