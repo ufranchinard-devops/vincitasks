@@ -155,4 +155,28 @@ Deux idées pour le réduire :
 
 ## Jour 3 – Sécurité dans le pipeline (secrets, SAST, SCA)
 
+### Partie A, étape 1 : inventaire des secrets
+
+Commandes lancées à la racine du dépôt : `gitleaks git -v` (gitleaks 8.30.1, 24 commits analysés) et `bandit -r app wsgi.py` (bandit 1.9.4). Les valeurs des secrets ne sont volontairement pas recopiées dans ce rapport.
+
+| Fichier et ligne | Règle | Vrai secret ou faux positif ? | Justification |
+|---|---|---|---|
+| `app/config.py:10` (`STORAGE_SECRET_ACCESS_KEY`) | gitleaks `generic-api-key` ; bandit `B105` | Vrai secret | Chaîne aléatoire à forte entropie affectée à une clé d'accès au stockage. La valeur est fictive dans l'exercice, mais elle est traitée comme réelle. Présente dans l'historique depuis le commit `0e316b5` (import du code de départ). |
+| `app/config.py:8` (`SECRET_KEY`) | bandit `B105` (non vu par gitleaks) | Vrai secret | Clé de signature de l'application écrite en dur. Gitleaks l'ignore, car la valeur est du texte lisible, donc à faible entropie. |
+| `app/config.py:9` (`STORAGE_ACCESS_KEY_ID`) | aucun outil | Identifiant de clé, secret à traiter | Cet identifiant a le format d'une clé d'accès (préfixe `AKIA`), mais il contient des mots lisibles : ni gitleaks ni bandit ne le signalent. C'est un faux négatif des deux outils. À externaliser avec les autres valeurs. |
+
+Autres alertes bandit, qui ne sont pas des secrets :
+
+| Fichier et ligne | Règle | Sévérité | Risque |
+|---|---|---|---|
+| `wsgi.py:6` | `B104` | moyenne | Écoute sur toutes les interfaces réseau. |
+| `app/routes.py:71` | `B608` | moyenne | Requête SQL construite par concaténation, risque d'injection SQL. |
+| `app/routes.py:79` | `B506` | moyenne | `yaml.load` non sûr, exécution possible d'objets arbitraires. |
+
+**Les deux outils trouvent-ils les mêmes choses ?** Non.
+- **gitleaks** cherche des secrets avec des règles (formats connus et entropie) et parcourt **tout l'historique Git** : il verrait aussi un secret supprimé depuis. Il ne signale ici qu'une seule valeur, car les deux autres sont lisibles ou ressemblent peu à une clé aléatoire.
+- **bandit** est un outil d'analyse statique du code Python **actuel** : il repère les affectations de chaînes à des variables dont le nom évoque un mot de passe (`B105`), ce qui lui fait voir `SECRET_KEY`. Il détecte aussi des défauts de code qui ne sont pas des secrets (injection SQL, `yaml.load`), mais il ne lit pas l'historique.
+
+Les deux outils sont donc complémentaires, et aucun ne suffit seul : la ligne 9 n'est vue ni par l'un ni par l'autre.
+
 ## Jour 4 – DAST, non-régression, performance du pipeline
