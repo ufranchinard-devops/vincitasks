@@ -342,6 +342,18 @@ Les trois premières alertes recoupent celles de Bandit (B506, B608, B104) : les
 
 **Lien avec Dependabot (étape 6)** : ses PR proposent justement les corrections des paquets signalés (Flask 3.1.3, Werkzeug 3.1.9, Jinja2 3.1.6, requests 2.34.2).
 
-**Contrôles obligatoires.** Les checks `secrets`, `bandit`, `sca` et `image` sont ajoutés aux status checks requis de `main` après la fusion de cette PR (sinon elle se bloquerait elle-même). Dès lors, toute PR qui laisse ces problèmes présents est refusée : la correction fait l'objet de la suite du TP.
+**Contrôles obligatoires.** Les checks `secrets`, `bandit`, `sca` et `image` ont été ajoutés aux status checks requis de `main` après la fusion de la PR #34 (sinon elle se bloquait elle-même). Dès lors, aucune PR ne pouvait être fusionnée tant que ces problèmes restaient présents, y compris une PR de documentation.
+
+**Corrections apportées** (une seule PR, qui devait elle-même passer les 7 checks) :
+
+| Problème | Correction |
+|---|---|
+| B506 / `avoid-pyyaml-load`, `app/routes.py:79` | `yaml.safe_load` à la place de `yaml.load` avec `yaml.Loader` |
+| B608 / `tainted-sql-string`, `app/routes.py:71` | requête paramétrée `LIKE ?` : la saisie n'est plus concaténée au SQL |
+| B104 / `avoid_app_run_with_bad_host`, `wsgi.py:6` | écoute sur `127.0.0.1` et `debug=True` retiré (le conteneur utilise gunicorn, donc il n'est pas touché) |
+| pip-audit, 14 identifiants | Flask 3.1.3, Werkzeug 3.1.9, Jinja2 3.1.6, requests 2.34.2 (les versions proposées par Dependabot) |
+| Trivy, `CVE-2026-124851` (`libzstd1`) | `apt-get upgrade` dans l'image finale, avant le passage à l'utilisateur non-root |
+
+Vérification locale avant envoi : 8 tests réussis, `ruff` sans erreur, Bandit sans alerte, pip-audit « No known vulnerabilities found ». Le correctif de l'image n'a pas pu être testé en local ; c'est le job `image` de la CI qui le confirme.
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
