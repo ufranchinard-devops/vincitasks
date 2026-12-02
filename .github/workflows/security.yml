@@ -95,7 +95,7 @@ jobs:
           persist-credentials: false
       - name: Construire l'image
         run: docker build -t vincitasks:scan .
-      - name: GÃ©nÃ©rer le SBOM (CycloneDX)
+      - name: Générer le SBOM (CycloneDX)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
