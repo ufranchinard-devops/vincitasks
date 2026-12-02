@@ -108,6 +108,37 @@ Digest : `sha256:1404758fd32622e5e730e09f2fed29e964c60aa8f03750b6a75e5d540d66e58
 
 Un tag est une étiquette lisible (`1.0.0`, `latest`) qui peut être déplacée vers une autre image. Un digest est l'empreinte calculée à partir du contenu de l'image : il désigne toujours exactement la même.
 
+### Environnements et déploiement continu
+
+| Environnement | Règles de protection |
+|---|---|
+| `recette` | Aucune approbation ; branche `main` et tags `v*`. |
+| `production` | Approbation obligatoire (`Tarmi95` ou `sulispurz`), Prevent self-review ; branche `main` et tags `v*`. |
+
+Après la fusion de la PR #7, l'image a été construite puis déployée en recette, et la production a attendu une approbation. `Tarmi95` a approuvé et le déploiement en production a réussi (exécution créée à 12:41:05 UTC, production démarrée à 12:49:46 UTC, l'essentiel de l'écart étant l'attente de l'approbation).
+
+![Attente d'approbation](captures/jour2-attente-approbation.png)
+
+![Résumé du déploiement](captures/jour2-resume.png)
+
+Le déploiement se fait par digest. Le test de fumée vérifie que `/health` répond avec la version attendue. Une ligne de succès affichant la réponse et le commit a été ajoutée au script (PR #9) :
+
+![Test de fumée en recette](captures/jour2-smoke-test.png)
+
+L'erreur `curl: (56)` correspond au premier essai, lancé avant que l'application soit prête. Le script a réessayé et le test a réussi.
+
+### Release v1.1.0
+
+Release publiée automatiquement après l'approbation de la production : https://github.com/ufranchinard-devops/vincitasks/releases/tag/v1.1.0
+
+C'est un incrément **mineur** (`1.0.0` → `1.1.0`) : le champ `priorite` est une nouvelle fonctionnalité compatible avec l'existant. Il est facultatif, avec la valeur par défaut `normale`, donc les clients actuels continuent de fonctionner. Un correctif (`1.0.1`) ne concernerait qu'une correction de bogue, et un incrément majeur (`2.0.0`) un changement incompatible.
+
+Remarque : dans notre dépôt, le champ `priorite` avait été fusionné avant le tag `v1.0.0`. Les deux versions le contiennent donc, et les changements entre ces deux tags portent sur le pipeline et la documentation.
+
+### Retour arrière et temps de restauration
+
+À compléter après l'exercice d'incident.
+
 ## Jour 3 – Sécurité dans le pipeline (secrets, SAST, SCA)
 
 ## Jour 4 – DAST, non-régression, performance du pipeline

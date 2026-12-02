@@ -1,0 +1,39 @@
+name: Rollback production
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version à redéployer (ex. 1.0.0)"
+        required: true
+        type: string
+
+jobs:
+  rollback:
+    name: Revenir à la version demandée
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Tirer l'image
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}:${VERSION}"
+          if ! docker pull "$IMAGE"; then
+            echo "::error::L'image $IMAGE n'existe pas"
+            exit 1
+          fi
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+      - name: Déployer
+        run: bash scripts/deploy.sh production "$IMAGE"
+      - name: Test de fumée
+        run: bash scripts/smoke-test.sh "$VERSION"
