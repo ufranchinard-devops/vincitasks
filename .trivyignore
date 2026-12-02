@@ -1,0 +1,13 @@
+# Exceptions Trivy (règle PSSI R8 : justifiée, validée par le RSSI, 30 jours maximum).
+#
+# Aucune vulnérabilité réelle de l'image ou des dépendances n'est ignorée :
+# toutes celles qui disposaient d'un correctif ont été corrigées (PR #35).
+# L'entrée ci-dessous est une exception FICTIVE, qui démontre le format.
+#
+# Identifiant   : CVE-2099-0001 (n'existe pas)
+# Justification : exemple pédagogique. Pour une vraie exception : composant concerné,
+#                 raison de l'absence de correctif, mesure compensatoire.
+# Validé par    : RSSI (fictif)
+# Date d'ajout  : 2026-12-02
+# Expiration    : 2027-01-01 (30 jours, au-delà l'exception n'est plus appliquée)
+CVE-2099-0001 exp:2027-01-01
