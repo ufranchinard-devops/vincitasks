@@ -243,4 +243,46 @@ Les secrets ont été retirés du code actuel, mais ils restent dans l'historiqu
 
 **Protection côté GitHub.** Secret scanning et Push protection sont activés sur le dépôt (Settings › Code security) : GitHub bloque aussi un push contenant un secret reconnu.
 
+### Partie A, étape 5 : durcir les workflows
+
+**Mesures appliquées** à `ci.yml`, `cd.yml`, `rollback.yml` et `security.yml` :
+- `permissions: {}` au niveau du workflow, puis uniquement les droits nécessaires par job (`contents: read` pour lint et tests ; `contents: read` et `packages: write` pour la construction de l'image ; `contents: write` pour la seule release ; `packages: read` pour le retour arrière).
+- `persist-credentials: false` sur chaque `actions/checkout`, pour ne pas laisser le jeton dans la configuration Git du poste d'exécution.
+- Actions `actions/checkout` et `actions/setup-python` épinglées par **SHA de commit** (avec le numéro de version en commentaire) au lieu d'un tag, qui peut être déplacé.
+- Aucune expression `${{ github.event... }}` dans un bloc `run:` : les valeurs passent par `env:`, ce qui évite l'injection de commande (par exemple l'entrée `version` du retour arrière).
+- `SECRET_KEY` est transmis au conteneur par `-e SECRET_KEY` (valeur lue dans l'environnement du job), et jamais écrit dans un fichier ou dans le journal : GitHub masque sa valeur.
+
+**Preuve.** Après la fusion, le pipeline CD a fonctionné avec ces permissions réduites : le déploiement en production a été approuvé par `sulispurz` (exécution 46894018726) et s'est terminé correctement.
+
+**Limites.**
+- Seules `checkout` et `setup-python` sont épinglées par SHA. Les actions `docker/*`, `actions/upload-artifact` et `gitleaks/gitleaks-action` restent référencées par tag : un tag déplacé pourrait y exécuter du code modifié.
+- `rollback.yml` a été durci mais n'a pas été relancé après cette modification.
+- Les clés `STORAGE_*` ne sont pas transmises au conteneur : l'application ne les utilise pas pour l'instant.
+
+### Partie A, étape 6 : Dependabot
+
+**Fichier `.github/dependabot.yml`** : trois écosystèmes surveillés, `pip`, `github-actions` et `docker`, chacun avec `directory: "/"` et une vérification hebdomadaire.
+
+**Résultat.** Dependabot a ouvert **11 Pull Requests** en quelques minutes (#22 à #32). Aucune n'a été fusionnée.
+
+| PR | Mise à jour | Écosystème | CI |
+|---|---|---|---|
+| #22 | image `python:3.12-slim` vers `3.15-slim` | docker | réussie |
+| #23 | `docker/login-action` 3 vers 4 | github-actions | réussie |
+| #24 | `actions/checkout` 4.4.0 vers 7.0.1 | github-actions | réussie |
+| #25 | `actions/upload-artifact` 4 vers 7 | github-actions | réussie |
+| #26 | `docker/metadata-action` 5 vers 6 | github-actions | réussie |
+| #27 | `flask` 3.0.3 vers 3.1.3 | pip | **échec (Lint)** |
+| #28 | `docker/build-push-action` 6 vers 7 | github-actions | réussie |
+| #29 | `requests` 2.31.0 vers 2.34.2 | pip | réussie |
+| #30 | `werkzeug` 3.0.3 vers 3.1.9 | pip | réussie |
+| #31 | `jinja2` 3.1.4 vers 3.1.6 | pip | réussie |
+| #32 | `pyyaml` 6.0.2 vers 6.0.4 | pip | réussie |
+
+**Cas de la PR #27 (conflit de dépendances).** L'installation échoue avec `ResolutionImpossible` : Flask 3.1.3 exige Werkzeug 3.1 ou plus, alors que `requirements.txt` fixe `Werkzeug==3.0.3`. Dependabot met à jour un paquet à la fois, donc cette PR est incompatible seule ; elle doit être traitée avec la #30 (Werkzeug 3.1.9). La CI a donc bloqué une mise à jour cassante avant `main`.
+
+**Autres constats.**
+- La PR #24 met à jour une action épinglée par SHA : Dependabot lit le commentaire de version, ce qui rend l'épinglage maintenable.
+- Plusieurs PR sont des changements de version majeure (Python 3.12 vers 3.15, actions 4 vers 7) : on les teste avant de fusionner, sans les accepter à l'aveugle.
+
 ## Jour 4 – DAST, non-régression, performance du pipeline
