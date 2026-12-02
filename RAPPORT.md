@@ -179,4 +179,40 @@ Autres alertes bandit, qui ne sont pas des secrets :
 
 Les deux outils sont donc complémentaires, et aucun ne suffit seul : la ligne 9 n'est vue ni par l'un ni par l'autre.
 
+### Partie A, étape 2 : procédure de remédiation
+
+Procédure appliquée si ces secrets étaient réels. Le dépôt étant public, tout secret commité est considéré comme compromis dès sa publication : supprimer la ligne du code ne suffit pas.
+
+**1. Quoi faire en premier, et dans quel ordre**
+1. **Révoquer et remplacer** les secrets avant de toucher au code (règle R1 de la PSSI : révocation sous 24 heures). Pour les clés de stockage, créer de nouvelles clés chez le fournisseur puis désactiver les anciennes. Pour `SECRET_KEY`, en générer une nouvelle, ce qui invalide aussi les sessions et jetons déjà signés.
+2. **Prévenir** les personnes concernées (voir ci-dessous).
+3. **Vérifier l'absence d'usage frauduleux** (voir ci-dessous).
+4. **Corriger le code** : externaliser les valeurs dans des variables d'environnement et dans les secrets de l'environnement.
+5. **Empêcher la récidive** : gitleaks dans le pipeline, hook pre-commit et protection au push.
+6. **Décider du sort de l'historique Git** (voir ci-dessous).
+
+**2. Qui prévenir**
+- Le RSSI, qui valide la réponse à l'incident.
+- Le propriétaire du service de stockage, qui effectue la rotation des clés.
+- L'équipe de développement, qui doit mettre à jour ses variables et ses copies locales.
+- Le DPO, si des données personnelles ont pu être exposées (notification possible à la CNIL sous 72 heures).
+
+**3. Vérifier qu'aucun usage frauduleux n'a eu lieu**
+- Consulter les journaux d'audit du fournisseur pour ces clés, depuis le commit `0e316b5` (30/11/2026, 11:05 UTC) jusqu'à la révocation : adresses IP, régions et horaires inhabituels, objets lus, créés ou supprimés.
+- Surveiller la facturation (pic de consommation anormal).
+- Pour `SECRET_KEY`, rechercher des connexions ou des sessions suspectes.
+- Le dépôt étant public, on suppose que les secrets ont été lus : l'absence de trace dans les journaux n'est donc qu'une preuve partielle.
+
+**4. Faut-il réécrire l'historique Git ?**
+
+| | Détail |
+|---|---|
+| Avantages | Retire les secrets de tous les commits, les scanners ne les signalent plus, et on limite les futurs clones qui les contiendraient. |
+| Risques | Tous les identifiants de commit changent : les tags `v1.0.0` et `v1.1.0`, les Pull Requests et les images liées à un commit sont rompus. Il faut un push forcé, que la règle de protection de `main` interdit. Chaque collaborateur doit recloner le dépôt. On perd aussi de la traçabilité (règle R10 sur la conservation des preuves). |
+| Ce que cela ne résout pas | Les copies déjà faites (clones, forks, caches). Surtout, un secret encore valide reste exploitable : seule la révocation supprime le risque. |
+
+Position retenue : révoquer d'abord, puis ne réécrire l'historique que si une donnée non révocable a été exposée. Dans le cas contraire, on conserve l'historique et on liste dans `.gitleaksignore` les empreintes des secrets révoqués, avec la date de révocation.
+
+Point propre à ce projet : le `Dockerfile` copie le dossier `app`, donc les images publiques `1.0.0` et `1.1.0` publiées sur GHCR contiennent aussi ces valeurs. Elles doivent être retirées ou reconstruites après correction.
+
 ## Jour 4 – DAST, non-régression, performance du pipeline
