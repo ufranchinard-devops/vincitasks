@@ -77,7 +77,12 @@ def search_tasks():
 @bp.post("/tasks/import")
 def import_tasks():
     """Importe une liste de tâches au format YAML."""
-    data = yaml.safe_load(request.get_data(as_text=True))
+    try:
+        data = yaml.safe_load(request.get_data(as_text=True))
+    except yaml.YAMLError:
+        return jsonify(error="Document YAML invalide ou non autorisé"), 400
+    if data is not None and not isinstance(data, list):
+        return jsonify(error="Une liste de tâches est attendue"), 400
     db = get_db()
     for item in data or []:
         db.execute("INSERT INTO tasks (title) VALUES (?)", (str(item),))
