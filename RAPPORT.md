@@ -215,4 +215,12 @@ Position retenue : révoquer d'abord, puis ne réécrire l'historique que si une
 
 Point propre à ce projet : le `Dockerfile` copie le dossier `app`, donc les images publiques `1.0.0` et `1.1.0` publiées sur GHCR contiennent aussi ces valeurs. Elles doivent être retirées ou reconstruites après correction.
 
+### Partie A, étape 3 : externaliser les secrets
+
+- **Code :** dans `app/config.py`, les trois valeurs écrites en dur (`SECRET_KEY`, `STORAGE_ACCESS_KEY_ID`, `STORAGE_SECRET_ACCESS_KEY`) sont remplacées par `os.environ.get("NOM", "")`. Les 8 tests passent toujours.
+- **Stockage du secret :** une nouvelle valeur aléatoire de `SECRET_KEY` (générée avec le module `secrets` de Python) est enregistrée comme **secret de l'environnement `production`** (Settings › Environments › production). Elle n'existe pas au niveau du dépôt : seuls les jobs qui déclarent `environment: production`, donc après approbation, peuvent la lire. La valeur n'apparaît ni dans le code, ni dans ce rapport.
+- **Transmission au conteneur :** `scripts/deploy.sh` lance le conteneur avec `-e SECRET_KEY` (sans valeur : Docker recopie la variable de l'environnement du job). Les jobs `deploy-recette`, `deploy-production` et le workflow `rollback.yml` fournissent la variable avec `env: SECRET_KEY: ${{ secrets.SECRET_KEY }}` sur l'étape de déploiement uniquement, pour limiter son exposition. En recette, aucun secret n'existe : la variable est vide.
+- **Preuve :** après la fusion de la PR #14, la recette puis la production se sont déployées avec succès, la production après approbation de `sulispurz`. GitHub masque la valeur dans les journaux, donc on constate que le déploiement réussit mais pas la valeur reçue par le conteneur.
+- **Limites :** la clé de l'ancien code reste dans l'historique Git et dans les images `1.0.0` et `1.1.0` : elle doit être considérée comme compromise et ne plus être utilisée. Les clés de stockage (`STORAGE_*`) ne sont pas encore fournies au conteneur, car l'application ne les utilise pas.
+
 ## Jour 4 – DAST, non-régression, performance du pipeline
