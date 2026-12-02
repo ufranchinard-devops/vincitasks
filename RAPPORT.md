@@ -137,7 +137,21 @@ Remarque : dans notre dépôt, le champ `priorite` avait été fusionné avant l
 
 ### Retour arrière et temps de restauration
 
-À compléter après l'exercice d'incident.
+Scénario : la 1.1.0 est déclarée défectueuse, retour à la 1.0.0 avec le workflow `Rollback production` (version saisie : `1.0.0`), approuvé par `sulispurz`.
+
+| Moment (UTC) | Événement |
+|---|---|
+| 10:50:34 | Lancement du workflow avec la version 1.0.0 |
+| 10:52:53 | Approbation par `sulispurz`, début du déploiement |
+| 10:53:09 | Test de fumée réussi : `{"status":"ok","version":"1.0.0"}` |
+
+![Retour arrière réussi](captures/jour2-rollback.png)
+
+Temps de restauration mesuré : **2 min 35 s** entre le lancement et le test de fumée réussi, dont 2 min 19 s d'attente d'approbation et 16 s de déploiement technique. L'image redéployée a le digest `sha256:1404758fd32622e5e730e09f2fed29e964c60aa8f03750b6a75e5d540d66e58b`, identique à celui de la 1.0.0.
+
+Deux idées pour le réduire :
+1. Notifier automatiquement les approbateurs (message dans un canal) et prévoir une astreinte, car l'attente humaine représente l'essentiel du temps.
+2. Déclencher le retour arrière automatiquement quand le test de fumée ou une sonde de santé échoue après un déploiement, avec une approbation a posteriori.
 
 ## Jour 3 – Sécurité dans le pipeline (secrets, SAST, SCA)
 
