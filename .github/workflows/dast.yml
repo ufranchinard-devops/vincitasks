@@ -24,8 +24,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # Le code scanné est celui du commit que le CD a déployé
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          # Pas de ref : on scanne la branche par défaut. Le CD ne se déclenche que sur
+          # push main/tags (jamais sur une PR), donc aucun code de PR n'est exécuté ici.
           persist-credentials: false
       - name: Construire et démarrer l'application (recette simulée)
         run: |
