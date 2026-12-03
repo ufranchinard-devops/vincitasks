@@ -1,3 +1,6 @@
 10021	FAIL	(X-Content-Type-Options Header Missing)
 10038	WARN	(Content Security Policy (CSP) Header Not Set)
-10049	IGNORE	(Non-Storable Content)
+10049	IGNORE	(Non-Storable Content : voulu, Cache-Control no-store, PSSI R9)
+10055	WARN	(CSP directives sans repli : sans objet pour une API JSON, a suivre)
+90004	WARN	(Cross-Origin-Resource-Policy absent : a ajouter plus tard)
+10063	WARN	(Permissions-Policy absent : risque faible pour une API sans page web)
