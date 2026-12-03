@@ -1,0 +1,5 @@
+name: VinciTasks CodeQL
+# Le dossier semgrep-rules contient volontairement un exemple de debug=True
+# (cas de test de la règle Semgrep) : il ne doit pas être analysé comme du code applicatif.
+paths-ignore:
+  - semgrep-rules
