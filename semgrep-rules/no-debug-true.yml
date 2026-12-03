@@ -1,0 +1,10 @@
+rules:
+  - id: vincitasks-flask-debug-true
+    languages: [python]
+    severity: ERROR
+    message: >-
+      debug=True active le débogueur Werkzeug : exécution de code à distance
+      possible. Interdit par la PSSI (R4). Utiliser la configuration, jamais en dur.
+    pattern: $APP.run(..., debug=True, ...)
+    metadata:
+      pssi: R4
