@@ -398,4 +398,24 @@ Aucune vulnérabilité sans correctif ne subsiste : toutes celles qui en avaient
 
 Bonus (CodeQL, signature cosign, règle Semgrep personnalisée) : non réalisés.
 
+### Partie C, bonus
+
+**1. Règle Semgrep personnalisée (`debug=True`).** Le dossier `semgrep-rules/` contient la règle `vincitasks-flask-debug-true` (motif `$APP.run(..., debug=True, ...)`, sévérité erreur) et son fichier de test annoté (`# ruleid:` pour le cas interdit, `# ok:` pour deux cas autorisés). Le job `sast` exécute `semgrep --test semgrep-rules`, puis le scan avec cette règle en plus de `p/python` et `p/owasp-top-ten`.
+- Sur l'**ancien** `wsgi.py` (`app.run(host="0.0.0.0", port=8000, debug=True)`) : 1 alerte.
+- Sur le code **actuel** : 0 alerte. Le test intégré passe (`1/1: All tests passed`).
+
+**2. Job CodeQL** (`github/codeql-action/init` et `analyze`, version 3, `queries: security-extended`, langage Python, non bloquant). Comparaison avec Semgrep :
+
+| | Semgrep | CodeQL |
+|---|---|---|
+| Portée | code Python, fichiers de workflow, `dependabot.yml` | code Python uniquement (dans cette configuration) |
+| Alertes sur le code actuel | 12 avertissements, **tous dans les workflows et `dependabot.yml`** (actions par tag modifiable, cooldown Dependabot) | **0 alerte** sur `app/` et `wsgi.py` |
+| `debug=True` | détecté par la règle personnalisée | détecté aussi, par la règle native `py/flask-debug` (sévérité haute) |
+
+CodeQL a signalé de lui-même le fichier de test de la règle Semgrep (`semgrep-rules/no-debug-true.py`, ligne 6), qui contient volontairement `debug=True` : c'est un faux positif sans danger, mais il confirme que les deux outils voient la même faille. Le dossier est exclu de l'analyse par `.github/codeql/codeql-config.yml`. **Limites :** je n'ai pas lancé CodeQL sur l'ancien code (injection SQL, YAML), donc je ne peux pas comparer leur couverture sur les failles corrigées ; les deux outils ne remplacent pas Bandit, qui reste le seul bloquant.
+
+**3. Signature de l'image avec cosign (sans clé, OIDC).** Dans `cd.yml`, le job `image` reçoit `id-token: write`, installe cosign (action épinglée par SHA) et signe l'image **par son digest**. Les jobs `deploy-recette` et `deploy-production` vérifient la signature avant tout déploiement : l'émetteur doit être `token.actions.githubusercontent.com` et l'identité le workflow `cd.yml` de ce dépôt sur `main` ou sur un tag `v*`. Une image non signée, ou signée par un autre workflow, est refusée.
+- **Limite 1 :** cette étape ne s'exécute qu'au prochain CD, après fusion : elle n'a pas pu être testée avant (le CD est déclenché par `main`). La preuve (signature présente, vérification réussie) sera visible dans cette exécution.
+- **Limite 2 :** `rollback.yml` n'a **pas** été modifié, car les images 1.0.0 et 1.1.0 ne sont pas signées : une vérification les ferait échouer. Un retour arrière ne contrôle donc pas la signature.
+
 ## Jour 4 – DAST, non-régression, performance du pipeline
