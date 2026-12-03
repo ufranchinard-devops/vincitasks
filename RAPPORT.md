@@ -415,7 +415,85 @@ Bonus (CodeQL, signature cosign, règle Semgrep personnalisée) : non réalisés
 CodeQL a signalé de lui-même le fichier de test de la règle Semgrep (`semgrep-rules/no-debug-true.py`, ligne 6), qui contient volontairement `debug=True` : c'est un faux positif sans danger, mais il confirme que les deux outils voient la même faille. Le dossier est exclu de l'analyse par `.github/codeql/codeql-config.yml`. **Limites :** je n'ai pas lancé CodeQL sur l'ancien code (injection SQL, YAML), donc je ne peux pas comparer leur couverture sur les failles corrigées ; les deux outils ne remplacent pas Bandit, qui reste le seul bloquant.
 
 **3. Signature de l'image avec cosign (sans clé, OIDC).** Dans `cd.yml`, le job `image` reçoit `id-token: write`, installe cosign (action épinglée par SHA) et signe l'image **par son digest**. Les jobs `deploy-recette` et `deploy-production` vérifient la signature avant tout déploiement : l'émetteur doit être `token.actions.githubusercontent.com` et l'identité le workflow `cd.yml` de ce dépôt sur `main` ou sur un tag `v*`. Une image non signée, ou signée par un autre workflow, est refusée.
-- **Limite 1 :** cette étape ne s'exécute qu'au prochain CD, après fusion : elle n'a pas pu être testée avant (le CD est déclenché par `main`). La preuve (signature présente, vérification réussie) sera visible dans cette exécution.
+- **Limite 1 (levée) :** cette étape ne pouvait s'exécuter qu'après fusion. Preuve : dans le CD `47087285408` (fusion de la PR #38), le job « Construire et publier l'image » (avec signature) et le job « Déployer en recette » (étape « Vérifier la signature de l'image », puis déploiement et test de fumée) sont verts ; la production a été annulée sans approbation.
 - **Limite 2 :** `rollback.yml` n'a **pas** été modifié, car les images 1.0.0 et 1.1.0 ne sont pas signées : une vérification les ferait échouer. Un retour arrière ne contrôle donc pas la signature.
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
+
+### Étape 1 : DAST avec OWASP ZAP
+
+`zap-rules.tsv` est à la racine (séparateurs : vraies tabulations, vérifié). `.github/workflows/dast.yml` se déclenche après le CD (`workflow_run`, `types: [completed]`) et à la main (`workflow_dispatch`) ; le job ne s'exécute que si le CD a réussi. Il construit l'image, la démarre sur le runner (recette simulée), crée une tâche de test, lance `zap-baseline.py` sur `/tasks`, puis archive `zap-rapport.html` et `zap-rapport.json` (`if: always()`, 90 jours). Le workflow n'extrait pas le code du `workflow_run` (finding Semgrep, voir étape 6) : le CD ne se déclenche que sur `main` ou un tag, jamais sur une PR.
+
+Premier scan : run `47091479347`, réussi (rapport JSON dans `captures/zap-rapport-run1.json`, HTML dans l'artefact du run). Il a eu lieu sur le code **déjà corrigé** (étape 2), car `dast.yml` ne pouvait tourner qu'une fois fusionné dans `main`. Je n'ai donc pas de rapport « avant correction ».
+
+| Règle | Alerte | Niveau | Décision | Justification (PSSI) |
+|---|---|---|---|---|
+| 10055 | CSP : directive sans repli | Moyen | WARN | `default-src 'none'` bloque déjà tout par défaut ; l'alerte vise des directives (`frame-ancestors`, `form-action`) sans objet pour une API JSON. Suivi sans blocage |
+| 90004 | `Cross-Origin-Resource-Policy` absent | Faible | WARN | Durcissement utile (R9), à ajouter plus tard ; risque faible pour une API |
+| 10063 | `Permissions-Policy` absent | Faible | WARN | Pas de page web ni de fonctionnalité navigateur à restreindre |
+| 10049 | Contenu non stockable | Info | IGNORE | Voulu : `Cache-Control: no-store` évite la mise en cache de données de tâches (R9) |
+| 10021 | `X-Content-Type-Options` absent | – | FAIL (règle conservée) | Corrigé à l'étape 2 : ne doit pas réapparaître |
+| 10038 | CSP absent | – | WARN (règle conservée) | Corrigé à l'étape 2 |
+
+### Étape 2 : corriger et protéger
+
+Une fonction `@app.after_request` dans `app/__init__.py` ajoute `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'` et `Cache-Control: no-store` à **toutes** les réponses, erreurs 404 et 400 comprises. `tests/test_en_tetes.py` vérifie les trois en-têtes sur cinq routes (`/health`, `/tasks`, `/tasks/search`, une 404, une 400). Écrit avant la correction : les 5 cas échouaient, tous passent ensuite (21 tests au total, ruff propre).
+
+### Étape 3 : IAST pédagogique
+
+**Comment `tests/test_iast.py` détecte une injection.** Une fixture remplace `get_db` par une sonde qui enveloppe la connexion SQLite (le « puits » SQL instrumenté). Chaque entrée utilisateur (titre, recherche, import) contient un marqueur, `ZZTAINTZZ`. À chaque `execute()`, la sonde regarde si le marqueur apparaît dans le **texte SQL** et non dans les paramètres liés : si oui, la donnée est arrivée au puits sans paramétrage, donc une injection est possible, et le test échoue.
+
+- **Échec sur le code de départ** (`captures/iast-echec-code-depart.txt`) : `SELECT * FROM tasks WHERE title LIKE '%ZZTAINTZZ%'`, 1 test en échec (recherche), 2 réussis.
+- **Succès sur le code corrigé** (`captures/iast-succes-code-corrige.txt`) : 3 tests réussis.
+- **Failles que ce test ne détecte pas :** le YAML dangereux (`yaml.load`) : le puits observé est `execute()`, pas le chargeur YAML (l'entrée YAML ne traverse pas de puits SQL non paramétré, et le test réussit même sur l'ancien code) ; `debug=True` (aucune requête dans les tests) ; les dépendances vulnérables ; les secrets ; les en-têtes manquants ; tout puits non instrumenté, et toute route non couverte par les tests fonctionnels (l'IAST ne voit que le code réellement exécuté).
+
+### Étape 4 : performance du pipeline
+
+Durées avant (médiane des runs réussis) : CI 35 s, Security 60 s, CD 140 s, DAST 73 s.
+
+Optimisations appliquées (PR #41) : `concurrency` sur Security (un run en double est annulé : preuve, un run lancé à la main a été annulé après 19 s par le suivant) ; `timeout-minutes` sur chaque job de la CI, de Security et du CD ; cache pip dans les jobs Python de Security. Le cache Docker du CD (`type=gha`) existait déjà. **Écarté :** `paths-ignore`, car les sept checks sont obligatoires : une PR de documentation n'enverrait pas ces checks et resterait bloquée.
+
+| Workflow | Durée avant | Optimisation | Durée après |
+|---|---|---|---|
+| Security | 60 s | cache pip, concurrency, timeouts | 72 s au total, mais le job CodeQL (47 à 55 s) a été ajouté entre-temps et fixe désormais la durée. Par job : Bandit 20 → 9 s, SCA 28 → 22 s (cache chaud) |
+| CI | 35 s | timeouts | 42 à 51 s (variation normale, pas d'optimisation de vitesse) |
+| CD | 140 s | timeouts (cache Docker déjà présent) | non mesuré proprement : les runs sont annulés avant la production |
+| DAST | 73 s | timeouts | 102 s (variation du téléchargement de l'image ZAP) |
+
+Bilan honnête : le gain de vitesse est modeste (cache pip : quelques secondes). Le bénéfice principal est la robustesse (jobs bornés, runs en double annulés).
+
+### Étape 5 : indicateurs DORA et SLO
+
+Sortie de `python scripts/dora.py --jours 7` :
+
+```
+=== Indicateurs DORA sur 7 jours ===
+Fréquence de déploiement : 7, soit 1.00 par jour
+Délai de mise en production : médiane 6.4 min
+Taux d'échec des changements : 14 % (1 rollback(s))
+Temps de restauration (rollback) : médiane 2.6 min
+
+=== Performance de la CI (90 exécutions) ===
+Durée médiane : 0.6 min, p95 : 0.9 min
+Taux de succès : 94 %
+SLO 95 % des CI < 10 min : respecté
+```
+
+**Critique des hypothèses.** (1) Un déploiement = une exécution réussie du CD : un run vert prouve que la commande a abouti, pas qu'un utilisateur utilise la nouvelle version ; chez nous il n'y a pas de vrai environnement, seulement un runner. (2) Seuls les `failure` comptent comme échecs : les CD annulés ou expirés (par exemple 2 h 16 d'attente de production) ne sont ni succès ni échec, donc le taux de 14 % est sous-estimé. (3) Un échec = un CD en échec ou un rollback : un bug découvert plus tard et corrigé sans rollback n'apparaît pas. (4) La durée vient de `updatedAt - createdAt`, qui inclut files d'attente et approbations. (5) 7 jours de TP, avec des fusions faites pour la démonstration : ce n'est pas le rythme d'une équipe réelle. (6) Le délai part du commit : la durée de revue n'est pas isolée. **Pour une vraie équipe :** distinguer recette et production, relier chaque incident à son déploiement, mesurer la revue séparément, calculer sur 30 à 90 jours par équipe.
+
+### Étape 6 : analyse de cause d'un échec
+
+**1. Symptôme.** Règles de la branche `main`, PR #39 : « Merging is blocked. A conversation must be resolved before this pull request can be merged », alors que 11 checks sont verts et que 2 personnes ont approuvé (`captures/echec-pr39-conversation-bloquante.png`).
+
+**2. Composant défaillant.** Code : `.github/workflows/dast.yml` faisait un `checkout` du code du `workflow_run` (`ref: head_sha`), motif signalé par Semgrep.
+
+**3. Cinq pourquoi.**
+1. Pourquoi la fusion est-elle bloquée ? Une conversation de revue n'est pas résolue.
+2. Pourquoi cette conversation ? Semgrep a commenté `dast.yml` ligne 29, et la règle de la branche exige la résolution des conversations.
+3. Pourquoi ce motif dans le fichier ? Je l'ai écrit à partir du modèle du sujet (`ref: head_sha`) sans le comparer aux règles Semgrep du dépôt.
+4. Pourquoi ne l'ai-je vu qu'après ? Semgrep ne tourne qu'après l'ouverture de la PR, et rend son avis sous forme de commentaire.
+5. Pourquoi aucune alerte avant ? Il n'existait aucun moyen de lancer ces règles en local avant de pousser.
+
+**Cause principale :** le retour de sécurité arrive trop tard (sur la PR, pas avant le commit). Le même motif avait bloqué la PR #34 (actions référencées par tag) et la PR #40 (liens `http://localhost` dans un rapport HTML).
+
+**4. Correction et contrôle ajouté.** Correction : `ref:` retiré de `dast.yml`, conversation résolue, nouvelles approbations (PR #39). Contrôle : `scripts/semgrep-local.sh` lance en local, via Docker, les mêmes règles que le CI avant de pousser. Testé : il fonctionne (194 règles, 36 fichiers) et remonte 23 alertes, toutes déjà connues (actions par tag dans `cd.yml`, `ci.yml`, `rollback.yml`, `security.yml`, cooldown Dependabot) ou liées à la copie locale du rapport ZAP (non versionnée). **Limite :** le script échoue tant que ces alertes connues ne sont pas corrigées (`--error`) ; il sert à repérer les **nouvelles**.
