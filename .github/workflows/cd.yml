@@ -14,6 +14,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
     outputs:
       version: ${{ steps.meta.outputs.version }}
       image: ${{ steps.ref.outputs.image }}
@@ -47,6 +48,11 @@ jobs:
           cache-to: type=gha,mode=max
       - id: ref
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}@${{ steps.build.outputs.digest }}" >> "$GITHUB_OUTPUT"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Signer l'image (cosign, sans clé)
+        run: cosign sign --yes "$IMAGE"
+        env:
+          IMAGE: ${{ steps.ref.outputs.image }}
 
   deploy-recette:
     name: Déployer en recette
@@ -65,6 +71,14 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Vérifier la signature de l'image
+        run: |
+          cosign verify "$IMAGE" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity-regexp "^https://github\.com/${GITHUB_REPOSITORY}/\.github/workflows/cd\.yml@refs/(heads/main|tags/v.+)$"
+        env:
+          IMAGE: ${{ needs.image.outputs.image }}
       - run: bash scripts/deploy.sh recette "${{ needs.image.outputs.image }}"
         env:
           SECRET_KEY: ${{ secrets.SECRET_KEY }}
@@ -87,6 +101,14 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Vérifier la signature de l'image
+        run: |
+          cosign verify "$IMAGE" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-identity-regexp "^https://github\.com/${GITHUB_REPOSITORY}/\.github/workflows/cd\.yml@refs/(heads/main|tags/v.+)$"
+        env:
+          IMAGE: ${{ needs.image.outputs.image }}
       - run: bash scripts/deploy.sh production "${{ needs.image.outputs.image }}"
         env:
           SECRET_KEY: ${{ secrets.SECRET_KEY }}
