@@ -1,0 +1,4 @@
+tests\test_iast.py:56: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_iast.py::test_aucune_entree_utilisateur_dans_le_sql[get-/tasks/search?q=ZZTAINTZZ-None]
+1 failed, 2 passed in 0.27s

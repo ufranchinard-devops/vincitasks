@@ -1,0 +1,57 @@
+name: DAST
+
+on:
+  workflow_run:
+    workflows: [CD]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: dast-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  zap:
+    name: Scan DAST (OWASP ZAP)
+    # Uniquement si le CD a réussi (ou lancement manuel)
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          # Pas de ref : on scanne la branche par défaut. Le CD ne se déclenche que sur
+          # push main/tags (jamais sur une PR), donc aucun code de PR n'est exécuté ici.
+          persist-credentials: false
+      - name: Construire et démarrer l'application (recette simulée)
+        run: |
+          docker build -t vincitasks:dast .
+          docker run -d --name vincitasks-dast -p 8000:8000 \
+            -e SECRET_KEY="$(openssl rand -hex 16)" vincitasks:dast
+          for i in $(seq 1 20); do
+            curl -fsS http://localhost:8000/health && break
+            sleep 2
+          done
+      - name: Créer une tâche de test
+        run: |
+          curl -fsS -X POST http://localhost:8000/tasks \
+            -H "Content-Type: application/json" \
+            -d '{"title": "Tâche de test DAST"}'
+      - name: Scan baseline ZAP
+        run: |
+          chmod a+w "$PWD"
+          docker run --rm --network host -v "$PWD:/zap/wrk:rw" ghcr.io/zaproxy/zaproxy:stable \
+            zap-baseline.py -t http://localhost:8000/tasks -c zap-rules.tsv \
+            -r zap-rapport.html -J zap-rapport.json -I
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: rapport-zap
+          path: |
+            zap-rapport.html
+            zap-rapport.json
+          retention-days: 90
